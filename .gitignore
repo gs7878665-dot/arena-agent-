@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+venv/
+.env
+outputs/
+arena.db
+logs/
+.ipynb_checkpoints/
+.idea/
+.vscode/
+*.pyc
+.DS_Store

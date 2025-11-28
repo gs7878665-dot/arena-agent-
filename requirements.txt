@@ -1,0 +1,11 @@
+fastapi==0.95.2
+uvicorn==0.22.0
+requests==2.31.0
+beautifulsoup4==4.12.2
+lxml==4.9.3
+weasyprint==57.1
+python-dotenv==1.0.0
+tqdm==4.65.0
+sentence-transformers==2.2.2
+faiss-cpu==1.7.4
+textstat==0.8.0
