@@ -1,24 +1,33 @@
-from tools.scraper_tool import extract_basic
-from uuid import uuid4
-from observability.logger import log
+# src/agents/extractor_agent.py
+"""
+Extractor: uses the scraper tool to fetch HTML and simple heuristics to find candidate facts,
+then optionally asks Gemini (via src.tools.gemini_tool) to extract facts in JSON.
+"""
 
-def extract_from_fetch(fetch_obj):
-    html = fetch_obj.get("html")
-    if not html:
-        return None
-    extracted = extract_basic(html)
-    text = extracted.get("text","")
-    # candidate facts: first 3 sentences
-    sentences = text.split(".")
-    facts = [s.strip() for s in sentences[:3] if s.strip()]
-    record = {
-        "source_id": str(uuid4()),
-        "url": fetch_obj.get("url"),
-        "domain": fetch_obj.get("domain"),
-        "date": fetch_obj.get("date"),
-        "title": extracted.get("title"),
-        "facts": facts,
-        "raw_excerpt": extracted.get("text")[:2000]
+from typing import Dict, Any, List
+from src.tools.scraper_tool import fetch_html, extract_basic
+from src.tools.gemini_tool import extract_facts as gemini_extract_facts
+
+def fetch_urls(topic: str) -> List[str]:
+    # placeholder; real planner gives URLs. Keep simple for canned/live flow.
+    return []
+
+def extract_from_html(html: str, source: str = None) -> Dict[str, Any]:
+    """
+    Return an extraction dict containing:
+      - paragraphs: list
+      - candidate_facts: list
+      - source: provided source
+    """
+    basic = extract_basic(html, source=source)
+    # run Gemini-based extraction on the full HTML text or joined paragraphs
+    text = basic.get("text", "") or "\n\n".join(basic.get("paragraphs", []))
+    try:
+        facts = gemini_extract_facts(text, max_facts=8)
+    except Exception:
+        facts = []
+    return {
+        "source": source,
+        "paragraphs": basic.get("paragraphs", []),
+        "candidate_facts": facts,
     }
-    log({"event":"extractor_extracted","url":fetch_obj.get("url"), "source_id": record["source_id"]})
-    return record

@@ -1,18 +1,55 @@
-from observability.logger import log
-import uuid
+# src/agents/synthesizer_agent.py
+"""
+Synthesize a short human-friendly report using Gemini.
+"""
 
-def synthesize(topic, compacted_facts, k_bullets=5):
-    top = sorted(compacted_facts, key=lambda f: f["credibility"], reverse=True)[:k_bullets]
-    exec_summary = f"{topic}: Key points — " + " ".join([t['fact'][:140]+'.' for t in top[:3]])
-    bullets = [t['fact'] for t in top]
-    deep = "\n\n".join([f"- {t['fact']} (cred: {t['credibility']}, support: {t['support_count']})" for t in top])
+from typing import Dict, Any, List
+from src.tools.gemini_tool import ask_gemini
+
+def synthesize_report(topic: str, verified_facts: List[Dict], plan_obj: Dict[str,Any]) -> Dict[str,Any]:
+    """
+    Create a simple report dictionary. Uses Gemini to generate an executive summary
+    and a deep dive paragraph.
+    """
+    facts_text = "\n".join([f"- {f.get('fact')} ({f.get('verdict')})" for f in verified_facts])
+    prompt = (
+        f"Create a concise report about: {topic}\n\n"
+        "Include:\n - executive_summary (1 short paragraph)\n - key_points (3 bullet points)\n - deep_dive (detailed paragraph)\n\n"
+        "Facts (for reference):\n" + (facts_text or "No facts available") + "\n\n"
+        "Return output as JSON with keys: executive_summary, key_points (array), deep_dive."
+    )
+    try:
+        resp_text = ask_gemini(prompt)
+        # Try to extract JSON
+        import json, re
+        m = re.search(r"(\{.*\})", resp_text, re.S)
+        if m:
+            out = json.loads(m.group(1))
+        else:
+            # fallback: put the whole text under executive_summary
+            out = {
+                "executive_summary": resp_text.strip(),
+                "key_points": [],
+                "deep_dive": resp_text.strip(),
+            }
+    except Exception as e:
+        out = {
+            "executive_summary": f"Error generating summary: {e}",
+            "key_points": [],
+            "deep_dive": "",
+        }
+
+    # Compose final report object
     report = {
-        "report_id": str(uuid.uuid4()),
         "topic": topic,
-        "executive_summary": exec_summary,
-        "top_bullets": bullets,
-        "deep_dive": deep,
-        "facts": top
+        "executive_summary": out.get("executive_summary", ""),
+        "key_points": out.get("key_points", []),
+        "deep_dive": out.get("deep_dive", ""),
+        "levels": {
+            "executive": out.get("executive_summary", ""),
+            "expert": out.get("deep_dive", ""),
+            "beginner": "Intro to " + topic,
+        },
+        "evidence_map": [],
     }
-    log({"event":"synthesizer_generated","report_id":report["report_id"]})
     return report

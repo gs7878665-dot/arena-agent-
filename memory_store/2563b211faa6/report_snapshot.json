@@ -1,0 +1,19 @@
+{
+  "saved_at": "2025-11-30T09:56:08.563699Z",
+  "source_path": "D:\\AI Agents\\outputs\\20251130_152608_Virat_Kohli\\report.json",
+  "report": {
+    "topic": "Virat Kohli",
+    "executive_summary": "This brief report summarizes findings about: Virat Kohli.",
+    "key_points": [],
+    "deep_dive": "Deep dive on: Virat Kohli  Planned subtopics / queries:  - Overview of Virat Kohli  - Technical\napproaches  - Data & measurements  - Economics & policy  No verified facts were found by the\nverifier.",
+    "actionable_insights": [
+      "No actionable recommendations available (no facts found)."
+    ],
+    "levels": {
+      "executive": "This brief report summarizes findings about: Virat Kohli.",
+      "expert": "Expert summary:\nDeep dive on: Virat Kohli\n\nPlanned subtopics / queries:\n - Overview of Virat Kohli\n - Technical approaches\n - Data & measurements\n - Economics & policy\n\nNo verified facts were found by the verifier.",
+      "beginner": "Beginner summary:\nIntro to Virat Kohli."
+    },
+    "evidence_map": []
+  }
+}

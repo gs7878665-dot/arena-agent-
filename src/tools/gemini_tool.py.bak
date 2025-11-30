@@ -1,0 +1,43 @@
+import os
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_ENDPOINT = os.getenv("GEMINI_ENDPOINT")  # should end with "?key="
+
+def _raise_if_not_configured():
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY missing in .env!")
+    if not GEMINI_ENDPOINT:
+        raise RuntimeError("GEMINI_ENDPOINT missing in .env!")
+
+def ask_gemini(prompt: str, timeout: int = 30) -> str:
+    _raise_if_not_configured()
+
+    url = GEMINI_ENDPOINT + GEMINI_API_KEY
+
+    payload = {
+        "contents": [
+            {
+                "parts": [{"text": prompt}]
+            }
+        ]
+    }
+
+    headers = {"Content-Type": "application/json"}
+
+    resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
+
+    try:
+        resp.raise_for_status()
+    except Exception:
+        raise RuntimeError(f"Gemini request failed: {resp.status_code} {resp.text}")
+
+    data = resp.json()
+
+    try:
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+    except:
+        return str(data)
