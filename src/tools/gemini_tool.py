@@ -1,79 +1,64 @@
-﻿# -*- coding: utf-8 -*-
-# src/tools/gemini_tool.py
-# Simple wrapper to call a Google Generative Language endpoint (Gemini)
-# It expects GEMINI_ENDPOINT (full URL, may include ?key=APIKEY) in environment.
-
-import os
-import requests
-import json
+﻿
+import os, json, requests
 from typing import Optional
 
-def ask_gemini(prompt: str, max_tokens: int = 300, temperature: float = 0.2, timeout: int = 30) -> str:
-    """
-    Ask Gemini (Generative Language API) for text. Uses GEMINI_ENDPOINT env var.
-    GEMINI_ENDPOINT should be a full URL (e.g. https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5:generateContent?key=YOUR_KEY)
-    The function tries to handle a few common response shapes.
-    """
-    endpoint = os.getenv("GEMINI_ENDPOINT")
-    if not endpoint:
-        raise RuntimeError("GEMINI_ENDPOINT environment variable not set.")
+def _get_config():
+    api_key = os.getenv("GEMINI_API_KEY")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY environment variable not set")
+    return api_key, model
 
+def _call_gemini(model: str, api_key: str, payload: dict, timeout: int = 30) -> dict:
+    url = f"https://generativelanguage.googleapis.com/v1/models/{model}:generateContent?key={api_key}"
     headers = {"Content-Type": "application/json"}
-    # Basic payload shape; some Google endpoints expect "prompt" / "messages" / etc.
-    payload = {
-        "prompt": {"text": prompt},
-        "temperature": temperature,
-        "maxOutputTokens": max_tokens
-    }
-
+    r = requests.post(url, json=payload, headers=headers, timeout=timeout)
     try:
-        resp = requests.post(endpoint, headers=headers, json=payload, timeout=timeout)
-    except Exception as e:
-        raise RuntimeError(f"HTTP request failed: {e}")
-
-    if resp.status_code != 200:
-        # show helpful debug information
-        raise RuntimeError(f"Gemini request failed: {resp.status_code} {resp.text}")
-
-    try:
-        data = resp.json()
+        data = r.json()
     except Exception:
-        return resp.text
+        r.raise_for_status()
+    if r.status_code < 200 or r.status_code >= 300:
+        # raise detailed runtime error for debugging
+        raise RuntimeError(f"Gemini request failed: {r.status_code} {r.text}")
+    return data
 
-    # Try multiple possible response shapes:
-    # 1) { "candidates": [ { "content": "..."} , ... ] }
-    if isinstance(data, dict):
-        # common 'candidates' shape
-        if "candidates" in data and isinstance(data["candidates"], list) and data["candidates"]:
-            first = data["candidates"][0]
-            # content may be text or dict
-            if isinstance(first, dict):
-                for k in ("content","output","text","message"):
-                    if k in first and first[k]:
-                        return first[k] if isinstance(first[k], str) else json.dumps(first[k], ensure_ascii=False)
-            return json.dumps(first, ensure_ascii=False)
-
-        # some endpoints return 'output' with 'content' list of spans
-        if "output" in data:
-            out = data["output"]
-            if isinstance(out, dict) and "content" in out:
-                content = out["content"]
-                if isinstance(content, list):
-                    parts = []
-                    for p in content:
-                        if isinstance(p, dict) and "text" in p:
-                            parts.append(p["text"])
-                        elif isinstance(p, str):
-                            parts.append(p)
-                    if parts:
-                        return "\n".join(parts)
-                elif isinstance(content, str):
-                    return content
-
-        # fallback: maybe there is a top-level 'text' or 'response' field
-        for k in ("text","response","message"):
-            if k in data and data[k]:
-                return data[k] if isinstance(data[k], str) else json.dumps(data[k], ensure_ascii=False)
-
-    # last fallback: return full JSON
-    return json.dumps(data, indent=2, ensure_ascii=False)
+def ask_gemini(prompt: str, max_tokens: int = 300, temperature: float = 0.0) -> str:
+    """
+    Ask Gemini to generate a textual answer. Returns text (string).
+    """
+    api_key, model = _get_config()
+    # payload format compatible with the generateContent method
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt}
+                ]
+            }
+        ],
+        # model-specific options may vary; keep minimal for compatibility
+    }
+    # call
+    out = _call_gemini(model, api_key, payload)
+    # parse candidate text(s)
+    try:
+        candidates = out.get("candidates", [])
+        if not candidates:
+            # some responses include 'output' or different shapes; try to extract best guess
+            if "content" in out:
+                # maybe single content
+                parts = out["content"].get("parts", [])
+                return " ".join(p.get("text","") for p in parts).strip()
+            return json.dumps(out)
+        # join candidate parts into string
+        text = []
+        for c in candidates:
+            cont = c.get("content", {})
+            parts = cont.get("parts", [])
+            for p in parts:
+                text.append(p.get("text",""))
+            # use only first candidate by default
+            break
+        return "\n".join([t for t in text if t]).strip()
+    except Exception:
+        return json.dumps(out)
